@@ -1,9 +1,16 @@
+# --- FIX for Python 3.14 missing imghdr ---
+import sys
+import types
+if not hasattr(sys.modules, 'imghdr'):
+    imghdr = types.ModuleType('imghdr')
+    imghdr.what = lambda f, h=None: None
+    sys.modules['imghdr'] = imghdr
+
 import os
 import logging
 import threading
 import subprocess
 import re
-import sys
 import time
 import zipfile
 import json
@@ -420,7 +427,7 @@ if __name__ == '__main__':
     keep_alive()
     
     try:
-        # Create updater - OLD VERSION that works!
+        # Create updater
         updater = Updater(TOKEN, use_context=True)
         dp = updater.dispatcher
         

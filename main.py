@@ -9,9 +9,8 @@ import zipfile
 import json
 import asyncio
 from datetime import datetime
-from flask import Flask, jsonify
 
-# --- Fix for Python 3.14 missing imghdr ---
+# --- FIX: Handle missing imghdr in Python 3.14 ---
 try:
     import imghdr
 except ImportError:
@@ -20,11 +19,10 @@ except ImportError:
     imghdr.what = lambda f: None
     sys.modules['imghdr'] = imghdr
 
-# --- Fix for Python 3.14 missing pkgutil.get_loader ---
+# --- FIX: Handle missing pkgutil.get_loader in Python 3.14 ---
 try:
     import pkgutil
     if not hasattr(pkgutil, 'get_loader'):
-        # Add a dummy get_loader function for Flask compatibility
         pkgutil.get_loader = lambda name: None
 except Exception:
     pass
@@ -440,6 +438,9 @@ async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def run_bot():
     """Run the bot with proper event loop handling"""
     try:
+        print(f"🐍 Python version: {sys.version}")
+        print(f"📦 Python executable: {sys.executable}")
+        
         # Create new event loop
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
@@ -473,11 +474,14 @@ def run_bot():
     except Exception as e:
         logger.error(f"Bot error: {e}")
         print(f"ERROR: {e}")
+        import traceback
+        traceback.print_exc()
         raise
 
 if __name__ == '__main__':
     print("🚀 Starting bot...")
     print(f"🌐 Base URL: {BASE_URL}")
+    print(f"🐍 Python version: {sys.version}")
     
     # Start Flask
     keep_alive()

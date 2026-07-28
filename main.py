@@ -11,7 +11,7 @@ import asyncio
 from datetime import datetime
 from flask import Flask, jsonify
 
-# --- FIX: Handle missing imghdr in Python 3.14 ---
+# --- Fix for Python 3.14 missing imghdr ---
 try:
     import imghdr
 except ImportError:
@@ -20,7 +20,17 @@ except ImportError:
     imghdr.what = lambda f: None
     sys.modules['imghdr'] = imghdr
 
-# Now import telegram (async version)
+# --- Fix for Python 3.14 missing pkgutil.get_loader ---
+try:
+    import pkgutil
+    if not hasattr(pkgutil, 'get_loader'):
+        # Add a dummy get_loader function for Flask compatibility
+        pkgutil.get_loader = lambda name: None
+except Exception:
+    pass
+
+# Import Flask and Telegram
+from flask import Flask, jsonify
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler
 
@@ -93,7 +103,7 @@ def scan_js_dependencies(file_path):
         logger.error(f"Error scanning js deps: {e}")
         return []
 
-# --- Bot Command Handlers (Async) ---
+# --- Bot Command Handlers ---
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = str(update.effective_user.id)
     if user_id != OWNER_ID and user_id not in approved_users:

@@ -1,20 +1,21 @@
 # --- FIX for Python 3.14 missing imghdr ---
 import sys
 import types
+
+# Create dummy imghdr if missing
 if not hasattr(sys.modules, 'imghdr'):
     imghdr = types.ModuleType('imghdr')
     imghdr.what = lambda f, h=None: None
     sys.modules['imghdr'] = imghdr
 
-# --- FIX for pkg_resources ---
-try:
-    import pkg_resources
-except ImportError:
-    # Create dummy pkg_resources if missing
-    pkg_resources = types.ModuleType('pkg_resources')
-    pkg_resources.get_distribution = lambda name: None
-    pkg_resources.DistributionNotFound = Exception
-    sys.modules['pkg_resources'] = pkg_resources
+# --- FIX: Monkey patch pkgutil before importing telegram ---
+import pkgutil
+if not hasattr(pkgutil, 'ImpImporter'):
+    # Create dummy ImpImporter for compatibility
+    class DummyImporter:
+        def find_module(self, fullname, path=None):
+            return None
+    pkgutil.ImpImporter = DummyImporter
 
 import os
 import logging
@@ -26,6 +27,8 @@ import zipfile
 import json
 from datetime import datetime
 from flask import Flask, jsonify
+
+# Now import telegram (this will use our patched pkgutil)
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import Updater, CommandHandler, MessageHandler, Filters, CallbackContext, CallbackQueryHandler
 

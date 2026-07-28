@@ -7,6 +7,7 @@ import sys
 import time
 import zipfile
 import json
+import asyncio
 from datetime import datetime
 from flask import Flask, jsonify
 
@@ -14,15 +15,14 @@ from flask import Flask, jsonify
 try:
     import imghdr
 except ImportError:
-    # Create a dummy imghdr module if it doesn't exist
     import types
     imghdr = types.ModuleType('imghdr')
     imghdr.what = lambda f: None
     sys.modules['imghdr'] = imghdr
 
-# Now import telegram
+# Now import telegram (async version)
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
-from telegram.ext import Updater, CommandHandler, MessageHandler, Filters, CallbackContext, CallbackQueryHandler
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler
 
 # --- Keep Alive Logic ---
 app = Flask(__name__)
@@ -93,11 +93,11 @@ def scan_js_dependencies(file_path):
         logger.error(f"Error scanning js deps: {e}")
         return []
 
-# --- Bot Command Handlers ---
-def start(update: Update, context: CallbackContext):
+# --- Bot Command Handlers (Async) ---
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = str(update.effective_user.id)
     if user_id != OWNER_ID and user_id not in approved_users:
-        update.message.reply_text("🔐 Access Restricted. Please enter the password to use this bot.")
+        await update.message.reply_text("🔐 Access Restricted. Please enter the password to use this bot.")
         return
 
     user = update.effective_user
@@ -127,21 +127,21 @@ def start(update: Update, context: CallbackContext):
     ]
     reply_markup = ReplyKeyboardMarkup(reply_keyboard, resize_keyboard=True)
     
-    update.message.reply_text(welcome_text, reply_markup=reply_markup, parse_mode='Markdown')
-    update.message.reply_text("✨ *Bot is ready!*", reply_markup=inline_markup, parse_mode='Markdown')
+    await update.message.reply_text(welcome_text, reply_markup=reply_markup, parse_mode='Markdown')
+    await update.message.reply_text("✨ *Bot is ready!*", reply_markup=inline_markup, parse_mode='Markdown')
 
-def get_url(update: Update, context: CallbackContext):
+async def get_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = str(update.effective_user.id)
     
     if user_id != OWNER_ID and user_id not in approved_users:
-        update.message.reply_text("🔐 Access Restricted. Please enter the password first.")
+        await update.message.reply_text("🔐 Access Restricted. Please enter the password first.")
         return
     
     scripts = running_scripts.get(user_id, [])
     running_scripts_list = [s for s in scripts if s["proc"].poll() is None]
     
     if not running_scripts_list:
-        update.message.reply_text("❌ You have no scripts running.\nUpload a script first to get a URL.")
+        await update.message.reply_text("❌ You have no scripts running.\nUpload a script first to get a URL.")
         return
     
     url_message = "🌐 *Your Script URLs:*\n\n"
@@ -149,23 +149,23 @@ def get_url(update: Update, context: CallbackContext):
         url = generate_hosting_url(script["name"], user_id)
         url_message += f"📄 *{script['name']}*\n🔗 `{url}`\n\n"
     
-    update.message.reply_text(url_message, parse_mode='Markdown')
+    await update.message.reply_text(url_message, parse_mode='Markdown')
 
-def stop_script(update: Update, context: CallbackContext):
+async def stop_script(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = str(update.effective_user.id)
     if user_id != OWNER_ID and user_id not in approved_users:
-        update.message.reply_text("🔐 Access Restricted. Please enter the password first.")
+        await update.message.reply_text("🔐 Access Restricted. Please enter the password first.")
         return
 
     scripts = running_scripts.get(user_id, [])
     
     if not scripts:
-        update.message.reply_text("❌ You have no scripts running.")
+        await update.message.reply_text("❌ You have no scripts running.")
         return
     
     running = [s for s in scripts if s["proc"].poll() is None]
     if not running:
-        update.message.reply_text("❌ All your scripts are already stopped.")
+        await update.message.reply_text("❌ All your scripts are already stopped.")
         return
     
     keyboard = []
@@ -175,15 +175,15 @@ def stop_script(update: Update, context: CallbackContext):
     
     keyboard.append([InlineKeyboardButton("❌ Cancel", callback_data="cancel_stop")])
     reply_markup = InlineKeyboardMarkup(keyboard)
-    update.message.reply_text("🛑 *Select a script to stop:*", reply_markup=reply_markup, parse_mode='Markdown')
+    await update.message.reply_text("🛑 *Select a script to stop:*", reply_markup=reply_markup, parse_mode='Markdown')
 
-def button_handler(update: Update, context: CallbackContext):
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    query.answer()
+    await query.answer()
     user_id = str(update.effective_user.id)
     
     if user_id != OWNER_ID and user_id not in approved_users:
-        query.edit_message_text(text="🔐 Access Restricted. Please enter the password first.")
+        await query.edit_message_text(text="🔐 Access Restricted. Please enter the password first.")
         return
 
     if query.data.startswith('stop_'):
@@ -196,41 +196,41 @@ def button_handler(update: Update, context: CallbackContext):
                     script["proc"].terminate()
                     script["proc"].wait(timeout=5)
                     script["log"].close()
-                    query.edit_message_text(text=f"✅ *Successfully stopped:* `{script['name']}`", parse_mode='Markdown')
+                    await query.edit_message_text(text=f"✅ *Successfully stopped:* `{script['name']}`", parse_mode='Markdown')
                 except Exception as e:
-                    query.edit_message_text(text=f"❌ Error stopping `{script['name']}`:\n`{str(e)}`", parse_mode='Markdown')
+                    await query.edit_message_text(text=f"❌ Error stopping `{script['name']}`:\n`{str(e)}`", parse_mode='Markdown')
             else:
-                query.edit_message_text(text=f"ℹ️ `{script['name']}` is already stopped.", parse_mode='Markdown')
+                await query.edit_message_text(text=f"ℹ️ `{script['name']}` is already stopped.", parse_mode='Markdown')
     
     elif query.data == "cancel_stop":
-        query.edit_message_text(text="❌ Stop operation cancelled.")
+        await query.edit_message_text(text="❌ Stop operation cancelled.")
 
-def install_module(update: Update, context: CallbackContext):
+async def install_module(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = str(update.effective_user.id)
     if user_id != OWNER_ID and user_id not in approved_users:
-        update.message.reply_text("🔐 Access Restricted. Please enter the password first.")
+        await update.message.reply_text("🔐 Access Restricted. Please enter the password first.")
         return
 
     if not context.args:
-        update.message.reply_text("📦 *Usage:* `/install <package_name>`", parse_mode='Markdown')
+        await update.message.reply_text("📦 *Usage:* `/install <package_name>`", parse_mode='Markdown')
         return
     
     package = context.args[0]
     if package.lower() == "telegram":
         package = "python-telegram-bot"
         
-    msg = update.message.reply_text(f"⏳ Installing `{package}`...", parse_mode='Markdown')
+    msg = await update.message.reply_text(f"⏳ Installing `{package}`...", parse_mode='Markdown')
     try:
         process = subprocess.run([sys.executable, "-m", "pip", "install", package, "--no-cache-dir"], 
                                capture_output=True, text=True, timeout=120)
         if process.returncode == 0:
-            msg.edit_text(f"✅ *Successfully installed* `{package}`!", parse_mode='Markdown')
+            await msg.edit_text(f"✅ *Successfully installed* `{package}`!", parse_mode='Markdown')
         else:
-            msg.edit_text(f"❌ *Failed to install* `{package}`", parse_mode='Markdown')
+            await msg.edit_text(f"❌ *Failed to install* `{package}`", parse_mode='Markdown')
     except Exception as e:
-        msg.edit_text(f"❌ *Error:* `{str(e)}`", parse_mode='Markdown')
+        await msg.edit_text(f"❌ *Error:* `{str(e)}`", parse_mode='Markdown')
 
-def handle_message(update: Update, context: CallbackContext):
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
     user_id = str(update.effective_user.id)
     
@@ -238,19 +238,19 @@ def handle_message(update: Update, context: CallbackContext):
     if user_id != OWNER_ID and user_id not in approved_users:
         if text == PASSWORD:
             approved_users[user_id] = True
-            update.message.reply_text("✅ *Password correct!* You are now approved.\nSend /start to begin.", parse_mode='Markdown')
+            await update.message.reply_text("✅ *Password correct!* You are now approved.\nSend /start to begin.", parse_mode='Markdown')
         else:
-            update.message.reply_text("🔐 Access Restricted. Please enter the correct password.")
+            await update.message.reply_text("🔐 Access Restricted. Please enter the correct password.")
         return
 
     # Menu button handlers
     if text == "📤 𝐔𝐏𝐋𝐎𝐀𝐃 𝐅𝐈𝐋𝐄":
-        update.message.reply_text("📤 *Send your file:*\n\nSupported formats:\n• `.py` - Python scripts\n• `.js` - JavaScript scripts\n• `.zip` - Multiple files\n\n⚠️ Max size: 50MB", parse_mode='Markdown')
+        await update.message.reply_text("📤 *Send your file:*\n\nSupported formats:\n• `.py` - Python scripts\n• `.js` - JavaScript scripts\n• `.zip` - Multiple files\n\n⚠️ Max size: 50MB", parse_mode='Markdown')
     
     elif text == "📂 𝐌𝐘 𝐒𝐂𝐑𝐈𝐏𝐓𝐒":
         scripts = running_scripts.get(user_id, [])
         if not scripts:
-            update.message.reply_text("📂 You have no scripts.")
+            await update.message.reply_text("📂 You have no scripts.")
         else:
             status_msg = "📂 *Your Scripts:*\n\n"
             for i, s in enumerate(scripts, 1):
@@ -259,16 +259,16 @@ def handle_message(update: Update, context: CallbackContext):
                 if "url" in s:
                     status_msg += f"   URL: `{s['url']}`\n"
                 status_msg += "\n"
-            update.message.reply_text(status_msg, parse_mode='Markdown')
+            await update.message.reply_text(status_msg, parse_mode='Markdown')
     
     elif text == "🌐 𝐆𝐄𝐓 𝐔𝐑𝐋":
-        get_url(update, context)
+        await get_url(update, context)
     
     elif text == "🛑 𝐒𝐓𝐎𝐏 𝐒𝐂𝐑𝐈𝐏𝐓":
-        stop_script(update, context)
+        await stop_script(update, context)
     
     elif text == "💬 𝐐𝐔𝐄𝐑𝐘":
-        update.message.reply_text("💬 *Ask me anything!*\n\nType your question or issue, and I'll help you.", parse_mode='Markdown')
+        await update.message.reply_text("💬 *Ask me anything!*\n\nType your question or issue, and I'll help you.", parse_mode='Markdown')
     
     elif text == "📊 𝐒𝐓𝐀𝐓𝐒":
         total_scripts = sum(len(v) for v in running_scripts.values())
@@ -282,7 +282,7 @@ def handle_message(update: Update, context: CallbackContext):
             f"✨ *Your Stats:*\n"
             f"📁 Your Scripts: {len(running_scripts.get(user_id, []))}"
         )
-        update.message.reply_text(stats, parse_mode='Markdown')
+        await update.message.reply_text(stats, parse_mode='Markdown')
     
     elif text == "❓ 𝐇𝐄𝐋𝐏":
         help_text = (
@@ -295,7 +295,7 @@ def handle_message(update: Update, context: CallbackContext):
             "📞 *Contact:* Get owner support\n\n"
             "📦 *Install Packages:* Use /install <package_name>"
         )
-        update.message.reply_text(help_text, parse_mode='Markdown')
+        await update.message.reply_text(help_text, parse_mode='Markdown')
     
     elif text == "📞 𝐂𝐎𝐍𝐓𝐀𝐂𝐓":
         contact_text = (
@@ -304,7 +304,7 @@ def handle_message(update: Update, context: CallbackContext):
             "📢 *Channel:* @principalofstudying\n"
             "💬 *Support:* DM @principalofstudying"
         )
-        update.message.reply_text(contact_text, parse_mode='Markdown')
+        await update.message.reply_text(contact_text, parse_mode='Markdown')
     
     elif update.message.document:
         doc = update.message.document
@@ -313,14 +313,14 @@ def handle_message(update: Update, context: CallbackContext):
         os.makedirs("downloads", exist_ok=True)
         file_path = os.path.join("downloads", file_name)
         
-        msg = update.message.reply_text(f"⏳ Processing `{file_name}`...", parse_mode='Markdown')
+        msg = await update.message.reply_text(f"⏳ Processing `{file_name}`...", parse_mode='Markdown')
         
         try:
-            new_file = context.bot.get_file(doc.file_id)
-            new_file.download(file_path)
+            new_file = await context.bot.get_file(doc.file_id)
+            await new_file.download_to_drive(file_path)
             
             if file_name.endswith('.zip'):
-                msg.edit_text("📦 Extracting ZIP file...")
+                await msg.edit_text("📦 Extracting ZIP file...")
                 extract_dir = os.path.join("downloads", file_name.replace('.zip', ''))
                 os.makedirs(extract_dir, exist_ok=True)
                 with zipfile.ZipFile(file_path, 'r') as zip_ref:
@@ -333,10 +333,10 @@ def handle_message(update: Update, context: CallbackContext):
                 if main_files:
                     file_path = main_files[0]
                 else:
-                    msg.edit_text("❌ No Python or JS files found in ZIP!")
+                    await msg.edit_text("❌ No Python or JS files found in ZIP!")
                     return
             
-            msg.edit_text(f"🔍 Scanning dependencies...")
+            await msg.edit_text(f"🔍 Scanning dependencies...")
             
             if file_name.endswith('.py'):
                 deps = scan_python_dependencies(file_path)
@@ -345,11 +345,11 @@ def handle_message(update: Update, context: CallbackContext):
                 deps = scan_js_dependencies(file_path)
                 cmd = ["node", file_path]
             else:
-                msg.edit_text("❌ Unsupported file type.")
+                await msg.edit_text("❌ Unsupported file type.")
                 return
 
             if deps:
-                msg.edit_text(f"📦 Installing {len(deps)} dependencies...")
+                await msg.edit_text(f"📦 Installing {len(deps)} dependencies...")
                 for dep in deps:
                     if dep == "telegram":
                         dep = "python-telegram-bot"
@@ -359,7 +359,7 @@ def handle_message(update: Update, context: CallbackContext):
                     except Exception:
                         pass
 
-            msg.edit_text(f"🚀 Launching `{file_name}`...")
+            await msg.edit_text(f"🚀 Launching `{file_name}`...")
             
             env = os.environ.copy()
             env["PYTHONIOENCODING"] = "utf-8"
@@ -394,13 +394,13 @@ def handle_message(update: Update, context: CallbackContext):
                 HOSTED_URLS[user_id] = {}
             HOSTED_URLS[user_id][file_name] = url
             
-            time.sleep(4)
+            await asyncio.sleep(4)
             
             if proc.poll() is not None:
                 log_file.close()
                 with open(f"{file_path}.log", "r", encoding="utf-8", errors="ignore") as f:
                     error_log = f.read()[-300:]
-                msg.edit_text(
+                await msg.edit_text(
                     f"❌ *Script Failed*\n\n"
                     f"📄 `{file_name}`\n"
                     f"⚠️ Error:\n`{error_log}`",
@@ -414,19 +414,57 @@ def handle_message(update: Update, context: CallbackContext):
                     f"⏰ Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n"
                     f"💡 You can now access your script at the URL above!"
                 )
-                msg.edit_text(success_msg, parse_mode='Markdown')
+                await msg.edit_text(success_msg, parse_mode='Markdown')
                 
         except Exception as e:
-            msg.edit_text(f"❌ *Error:* `{str(e)}`", parse_mode='Markdown')
+            await msg.edit_text(f"❌ *Error:* `{str(e)}`", parse_mode='Markdown')
             logger.error(f"Error processing file: {e}")
     
     else:
-        update.message.reply_text("Please use the menu buttons or send a file to host.")
+        await update.message.reply_text("Please use the menu buttons or send a file to host.")
 
-def error_handler(update: Update, context: CallbackContext):
+async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     logger.warning(f'Update "{update}" caused error "{context.error}"')
 
 # --- Main Execution ---
+def run_bot():
+    """Run the bot with proper event loop handling"""
+    try:
+        # Create new event loop
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        
+        # Build application
+        application = ApplicationBuilder().token(TOKEN)\
+            .connect_timeout(60)\
+            .read_timeout(60)\
+            .write_timeout(60)\
+            .build()
+            
+        # Add handlers
+        application.add_handler(CommandHandler('start', start))
+        application.add_handler(CommandHandler('install', install_module))
+        application.add_handler(CommandHandler('stop', stop_script))
+        application.add_handler(CallbackQueryHandler(button_handler))
+        application.add_handler(MessageHandler(filters.Document.ALL | filters.TEXT & (~filters.COMMAND), handle_message))
+        application.add_error_handler(error_handler)
+        
+        print("🤖 PANDU BOT IS NOW STARTED! 🚀")
+        print("📌 Bot is running and ready to host scripts!")
+        
+        # Run with the event loop
+        loop.run_until_complete(application.initialize())
+        loop.run_until_complete(application.start())
+        loop.run_until_complete(application.updater.start_polling())
+        
+        # Keep running
+        loop.run_forever()
+        
+    except Exception as e:
+        logger.error(f"Bot error: {e}")
+        print(f"ERROR: {e}")
+        raise
+
 if __name__ == '__main__':
     print("🚀 Starting bot...")
     print(f"🌐 Base URL: {BASE_URL}")
@@ -434,29 +472,5 @@ if __name__ == '__main__':
     # Start Flask
     keep_alive()
     
-    try:
-        # Create updater
-        updater = Updater(TOKEN, use_context=True)
-        dp = updater.dispatcher
-        
-        # Add handlers
-        dp.add_handler(CommandHandler('start', start))
-        dp.add_handler(CommandHandler('install', install_module))
-        dp.add_handler(CommandHandler('stop', stop_script))
-        dp.add_handler(CallbackQueryHandler(button_handler))
-        dp.add_handler(MessageHandler(Filters.document | Filters.text & ~Filters.command, handle_message))
-        dp.add_error_handler(error_handler)
-        
-        print("🤖 PANDU BOT IS NOW STARTED! 🚀")
-        print("📌 Bot is running and ready to host scripts!")
-        
-        # Start the bot
-        updater.start_polling()
-        updater.idle()
-        
-    except Exception as e:
-        logger.error(f"Bot error: {e}")
-        print(f"ERROR: {e}")
-        # Keep Flask running even if bot fails
-        while True:
-            time.sleep(60)
+    # Run the bot
+    run_bot()

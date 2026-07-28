@@ -6,6 +6,16 @@ if not hasattr(sys.modules, 'imghdr'):
     imghdr.what = lambda f, h=None: None
     sys.modules['imghdr'] = imghdr
 
+# --- FIX for pkg_resources ---
+try:
+    import pkg_resources
+except ImportError:
+    # Create dummy pkg_resources if missing
+    pkg_resources = types.ModuleType('pkg_resources')
+    pkg_resources.get_distribution = lambda name: None
+    pkg_resources.DistributionNotFound = Exception
+    sys.modules['pkg_resources'] = pkg_resources
+
 import os
 import logging
 import threading

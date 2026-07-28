@@ -5,8 +5,8 @@ services:
     plan: free
     autoDeploy: true
     buildCommand: |
+      python --version
       pip install --upgrade pip
-      pip install setuptools wheel
       pip install -r requirements.txt
     startCommand: python main.py
     envVars:

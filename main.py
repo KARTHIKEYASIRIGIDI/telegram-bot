@@ -399,7 +399,8 @@ def handle_message(update: Update, context: CallbackContext):
                     f"✅ *Script Hosted Successfully!*\n\n"
                     f"📄 File: `{file_name}`\n"
                     f"🌐 URL: `{url}`\n"
-                    f"⏰ Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+                    f"⏰ Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n"
+                    f"💡 You can now access your script at the URL above!"
                 )
                 msg.edit_text(success_msg, parse_mode='Markdown')
                 
@@ -422,7 +423,7 @@ if __name__ == '__main__':
     keep_alive()
     
     try:
-        # Create updater (old version works perfectly)
+        # Create updater
         updater = Updater(TOKEN, use_context=True)
         dp = updater.dispatcher
         

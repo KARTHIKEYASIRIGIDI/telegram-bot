@@ -9,6 +9,18 @@ import zipfile
 import json
 from datetime import datetime
 from flask import Flask, jsonify
+
+# --- FIX: Handle missing imghdr in Python 3.14 ---
+try:
+    import imghdr
+except ImportError:
+    # Create a dummy imghdr module if it doesn't exist
+    import types
+    imghdr = types.ModuleType('imghdr')
+    imghdr.what = lambda f: None
+    sys.modules['imghdr'] = imghdr
+
+# Now import telegram
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import Updater, CommandHandler, MessageHandler, Filters, CallbackContext, CallbackQueryHandler
 

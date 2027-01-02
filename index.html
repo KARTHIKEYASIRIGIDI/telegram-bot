@@ -34,7 +34,7 @@
     }
 
     .chat-header {
-      background-color: #0088cc; /* Telegram Blue */
+      background-color: #0088cc;
       color: white;
       padding: 16px;
       display: flex;
@@ -42,15 +42,8 @@
       justify-content: space-between;
     }
 
-    .chat-header h1 {
-      font-size: 1.1rem;
-      font-weight: 600;
-    }
-
-    .status {
-      font-size: 0.8rem;
-      opacity: 0.85;
-    }
+    .chat-header h1 { font-size: 1.1rem; font-weight: 600; }
+    .status { font-size: 0.8rem; opacity: 0.85; }
 
     .tg-link {
       color: white;
@@ -59,10 +52,6 @@
       background: rgba(255, 255, 255, 0.2);
       padding: 6px 10px;
       border-radius: 6px;
-    }
-
-    .tg-link:hover {
-      background: rgba(255, 255, 255, 0.3);
     }
 
     .chat-messages {
@@ -76,12 +65,13 @@
     }
 
     .message {
-      max-width: 80%;
+      max-width: 85%;
       padding: 10px 14px;
       border-radius: 12px;
       font-size: 0.95rem;
       line-height: 1.4;
       word-wrap: break-word;
+      white-space: pre-wrap;
     }
 
     .user-message {
@@ -96,6 +86,14 @@
       background-color: #ffffff;
       color: #111;
       border-bottom-left-radius: 2px;
+    }
+
+    .error-message {
+      align-self: flex-start;
+      background-color: #ffe5e5;
+      color: #b00020;
+      font-size: 0.85rem;
+      border: 1px solid #f5b5b5;
     }
 
     .chat-input-area {
@@ -139,7 +137,6 @@
         <h1>My Telegram Bot</h1>
         <div class="status">Online</div>
       </div>
-      <!-- Replace with your actual Telegram bot username -->
       <a href="https://t.me/YOUR_BOT_USERNAME" target="_blank" class="tg-link">Open in Telegram</a>
     </div>
 
@@ -159,12 +156,12 @@
     const chatMessages = document.getElementById('chatMessages');
     const sendBtn = document.getElementById('sendBtn');
 
-    // Replace this with your Netlify Function endpoint
-    const BOT_ENDPOINT = '/.netlify/functions/bot';
+    // Change "/bot" to match your actual Netlify function filename (e.g., /telegram)
+    const BOT_ENDPOINT = 'https://in2027.netlify.app/.netlify/functions/bot';
 
-    function appendMessage(text, sender) {
+    function appendMessage(text, type) {
       const msgDiv = document.createElement('div');
-      msgDiv.classList.add('message', sender === 'user' ? 'user-message' : 'bot-message');
+      msgDiv.classList.add('message', type);
       msgDiv.textContent = text;
       chatMessages.appendChild(msgDiv);
       chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -175,26 +172,39 @@
       const text = userInput.value.trim();
       if (!text) return;
 
-      appendMessage(text, 'user');
+      appendMessage(text, 'user-message');
       userInput.value = '';
       userInput.disabled = true;
       sendBtn.disabled = true;
 
       try {
-        // Send the message to your Netlify function
         const response = await fetch(BOT_ENDPOINT, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            source: 'web', // Lets your function know it came from the web UI, not Telegram
+            source: 'web',
             message: { text: text }
           })
         });
 
-        const data = await response.json();
-        appendMessage(data.reply || 'Bot received your message!', 'bot');
+        const rawText = await response.text();
+
+        if (!response.ok) {
+          appendMessage(`HTTP ${response.status} from ${BOT_ENDPOINT}:\n${rawText.slice(0, 200)}`, 'error-message');
+          return;
+        }
+
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          appendMessage(rawText || 'Empty response from bot.', 'bot-message');
+          return;
+        }
+
+        appendMessage(data.reply || data.message || JSON.stringify(data), 'bot-message');
       } catch (err) {
-        appendMessage('Error connecting to the bot. Check your Netlify function endpoint.', 'bot');
+        appendMessage(`Network/CORS error calling ${BOT_ENDPOINT}:\n${err.message}`, 'error-message');
         console.error(err);
       } finally {
         userInput.disabled = false;
